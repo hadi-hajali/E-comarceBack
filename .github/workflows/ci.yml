@@ -1,0 +1,59 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main, codex/ecommerce-platform]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: ecommerce
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ppassword"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, curl, dom, fileinfo, filter, hash, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, session, tokenizer, xml
+          coverage: none
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Configure the application
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ecommerce
+          DB_USERNAME: root
+          DB_PASSWORD: password
+      - name: Validate MySQL migrations
+        run: php artisan migrate --force
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ecommerce
+          DB_USERNAME: root
+          DB_PASSWORD: password
+      - name: Run backend tests
+        run: php artisan test
+      - name: Check PHP formatting
+        run: vendor/bin/pint --test app/Http/Controllers/Api/V1 app/Http/Middleware app/Models app/Services routes database/migrations database/seeders tests
+      - name: Validate Composer metadata
+        run: composer validate --strict
